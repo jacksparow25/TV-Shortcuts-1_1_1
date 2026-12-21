@@ -30,6 +30,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -103,6 +106,96 @@ public class AppLauncherPlugin extends Plugin {
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    /* ---------- recorded actions ---------- */
+
+    @PluginMethod
+    public void macroStatus(PluginCall call) {
+        try {
+            JSObject res = new JSObject();
+            res.put("on", MacroService.instance != null);
+            res.put("sdk", Build.VERSION.SDK_INT);
+            res.put("items", new JSArray(MacroService.load(getContext()).toString()));
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    @PluginMethod
+    public void macroSettings(PluginCall call) {
+        try {
+            Intent s = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(s);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Open TV Settings, then Accessibility");
+        }
+    }
+
+    @PluginMethod
+    public void macroRecord(PluginCall call) {
+        MacroService s = MacroService.instance;
+        String pkg = call.getString("package");
+        if (s == null) {
+            call.reject("Turn on TV Shortcuts in Accessibility first");
+            return;
+        }
+        if (pkg == null || pkg.isEmpty()) {
+            call.reject("No package given");
+            return;
+        }
+        s.record(pkg, call.getString("name", "My action"), call.getString("mode", "tap"));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void macroRun(PluginCall call) {
+        MacroService s = MacroService.instance;
+        JSONObject m = MacroService.find(getContext(), call.getString("id", ""));
+        if (s == null) {
+            call.reject("Turn on TV Shortcuts in Accessibility first");
+            return;
+        }
+        if (m == null) {
+            call.reject("Action not found");
+            return;
+        }
+        s.run(m);
+        call.resolve();
+    }
+
+    /** Change "auto" for one action, or delete it when "remove" is true. */
+    @PluginMethod
+    public void macroUpdate(PluginCall call) {
+        try {
+            String id = call.getString("id", "");
+            boolean remove = Boolean.TRUE.equals(call.getBoolean("remove", false));
+            boolean auto = Boolean.TRUE.equals(call.getBoolean("auto", false));
+            JSONArray in = MacroService.load(getContext());
+            String pkg = "";
+            for (int i = 0; i < in.length(); i++) {
+                JSONObject o = in.getJSONObject(i);
+                if (o.optString("id").equals(id)) pkg = o.optString("pkg");
+            }
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < in.length(); i++) {
+                JSONObject o = in.getJSONObject(i);
+                if (o.optString("id").equals(id)) {
+                    if (remove) continue;
+                    o.put("auto", auto);
+                } else if (auto && o.optString("pkg").equals(pkg)) {
+                    o.put("auto", false);
+                }
+                out.put(o);
+            }
+            MacroService.save(getContext(), out);
             call.resolve();
         } catch (Exception e) {
             call.reject(msg(e));
