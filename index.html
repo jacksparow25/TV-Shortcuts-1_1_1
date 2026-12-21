@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:
 body{background:linear-gradient(160deg,var(--bg) 0%,var(--bg2) 100%) fixed;overflow:hidden}
 .hidden{display:none !important}
 #home{height:100%;display:flex;flex-direction:column;padding:2.5% 5% 0}
-header{display:flex;align-items:center;gap:1.2rem;margin-bottom:1.2rem}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:1.2rem;margin-bottom:1.2rem}
 .brand{display:flex;align-items:center;gap:.8rem;flex:1;min-width:0}
 .logo{width:2.6rem;height:2.6rem;border-radius:.7rem;background:var(--acc);color:#1a1300;display:grid;place-items:center;font-weight:900;font-size:1.5rem}
 h1{margin:0;font-size:1.9rem;letter-spacing:.01em}
@@ -62,6 +62,16 @@ input[type=checkbox]{width:1.6rem;height:1.6rem}
 input[type=text]{width:100%;background:var(--bg);border:2px solid #263460;border-radius:.7rem;padding:.6rem .9rem;font-size:1.1rem;margin:.4rem 0 .8rem}
 #updBarWrap{height:.6rem;background:var(--bg);border-radius:.3rem;overflow:hidden;margin:.5rem 0}
 #updBar{height:100%;width:0;background:var(--acc2)}
+.sec{margin:1.8rem 0 .8rem;font-size:1.2rem;color:var(--mut)}
+#mgrid{display:flex;flex-wrap:wrap;gap:1rem}
+.mtile{display:flex;align-items:center;gap:.8rem;min-height:3.6rem;max-width:100%;text-align:left}
+.mtile i{font-style:normal;color:var(--acc)}
+.mtile small{display:block;color:var(--mut);font-size:.85rem;font-weight:400}
+.mac{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+.mac .t{flex:1;min-width:12rem}
+.mac .t b{display:block;font-size:1.15rem}
+.mac .t small{color:var(--mut)}
+.mac .big{min-height:44px}
 #toast{position:fixed;left:50%;bottom:4.2rem;transform:translateX(-50%);background:var(--acc2);color:#04210f;padding:.7rem 1.4rem;border-radius:.8rem;font-weight:700;font-size:1.1rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:80%}
 #toast.show{opacity:1}
 #toast.bad{background:var(--bad);color:#2a0505}
@@ -74,11 +84,13 @@ input[type=text]{width:100%;background:var(--bg);border:2px solid #263460;border
     <div class="brand"><div class="logo">&#9654;</div><h1>My TV Apps</h1></div>
     <div id="clock"></div>
     <button id="addBtn" class="big pri" type="button">+ Add apps</button>
+    <button id="macBtn" class="big" type="button">Auto tap</button>
     <button id="editBtn" class="big" type="button">Edit order</button>
     <button id="setBtn" class="big" type="button">Settings</button>
   </header>
   <main>
     <div id="grid"></div>
+    <div id="macHome" class="hidden"><h2 class="sec">My actions</h2><div id="mgrid"></div></div>
     <div id="empty" class="hidden">No apps yet.<br>Press <b>+ Add apps</b> and tick MovieBox or any app you want here.</div>
   </main>
   <div id="hint"></div>
@@ -93,6 +105,33 @@ input[type=text]{width:100%;background:var(--bg);border:2px solid #263460;border
   </div>
   <p class="sub">Press OK on an app to tick or untick it. Ticked apps show on your home page.</p>
   <div id="pickList"></div>
+</section>
+
+<section id="macros" class="ov hidden">
+  <div class="ovh">
+    <h2>Auto tap</h2>
+    <button id="macClose" class="big pri" type="button">Close</button>
+  </div>
+  <div class="card hidden" id="macPerm">
+    <h3>Turn on the permission</h3>
+    <p>Open Accessibility and switch on TV Shortcuts. It is needed to record and repeat your presses. While recording, only remote keys and tap spots are saved, on this TV.</p>
+    <button id="macPermBtn" class="big pri" type="button">Open Accessibility</button>
+  </div>
+  <div class="card">
+    <h3>Saved actions</h3>
+    <div id="macList"></div>
+  </div>
+  <div class="card">
+    <h3>Record a new action</h3>
+    <p>1. Choose the app.</p>
+    <div class="btns"><button id="macApp" class="big" type="button">App: none</button></div>
+    <p>2. Name it.</p>
+    <input type="text" id="macName" placeholder="For example, open my channel" autocomplete="off" maxlength="40">
+    <p>3. Choose how to record.</p>
+    <div class="btns"><button id="macMode" class="big" type="button">Method: Tap spots</button></div>
+    <p id="macHelp"></p>
+    <button id="macRec" class="big pri" type="button">Start recording</button>
+  </div>
 </section>
 
 <section id="settings" class="ov hidden">
@@ -139,7 +178,7 @@ input[type=text]{width:100%;background:var(--bg);border:2px solid #263460;border
 <div id="toast"></div>
 
 <script>
-var APP_VER='1.1.0';
+var APP_VER='1.2.0';
 var K_APPS='tvl_apps',K_SIZE='tvl_size',K_URL='tvl_updUrl',K_AUTO='tvl_updAuto';
 var DEMO=[
  {pkg:'demo.moviebox',name:'MovieBox (demo)',tv:false,icon:''},
@@ -245,8 +284,77 @@ function closePicker(){$('picker').classList.add('hidden');render();$('addBtn').
 function openSettings(){$('settings').classList.remove('hidden');$('setClose').focus()}
 function closeSettings(){$('settings').classList.add('hidden');$('setBtn').focus()}
 
+/* auto tap */
+var MACS=[],MSDK=0,MON=false,MAPP=-1,MMODE='tap';
+function macLoad(){
+  if(!AL||!AL.macroStatus)return;
+  AL.macroStatus().then(function(r){MON=!!r.on;MSDK=r.sdk||0;MACS=r.items||[];drawMacros()}).catch(function(){});
+}
+function appName(p){var m=instMap()[p];return m?m.name:p}
+function macBtnEl(txt,cls,fn){var b=document.createElement('button');b.type='button';b.className='big'+(cls?' '+cls:'');b.textContent=txt;b.onclick=fn;return b}
+function macText(tag,m){var t=document.createElement(tag),b=document.createElement('b'),s=document.createElement('small');t.className='t';b.textContent=m.name;s.textContent=appName(m.pkg)+' \u00b7 '+(m.steps||[]).length+' steps';t.appendChild(b);t.appendChild(s);return t}
+function macRun(m){
+  if(!MON){openMacros();say('Turn on the permission first',true);return}
+  AL.macroRun({id:m.id}).catch(function(e){say(errTxt(e),true)});
+}
+function macUpdate(o){AL.macroUpdate(o).then(function(){macLoad();$('macClose').focus()}).catch(function(e){say(errTxt(e),true)})}
+function drawMacros(){
+  var h=$('mgrid'),l=$('macList');h.innerHTML='';l.innerHTML='';
+  $('macHome').classList.toggle('hidden',!MACS.length);
+  $('macPerm').classList.toggle('hidden',MON);
+  if(!MACS.length)l.textContent='Nothing saved yet.';
+  MACS.forEach(function(m){
+    var tile=macBtnEl('','mtile',function(){macRun(m)}),ic=document.createElement('i');ic.textContent='\u25b6';
+    tile.appendChild(ic);tile.appendChild(macText('span',m));h.appendChild(tile);
+    var row=document.createElement('div');row.className='row mac';row.appendChild(macText('div',m));
+    row.appendChild(macBtnEl('Run','pri',function(){macRun(m)}));
+    row.appendChild(macBtnEl('Run when app opens: '+(m.auto?'On':'Off'),m.auto?'on':'',function(){macUpdate({id:m.id,auto:!m.auto})}));
+    var armed=false,del=macBtnEl('Delete','',function(){
+      if(!armed){armed=true;del.textContent='Press again to delete';setTimeout(function(){armed=false;del.textContent='Delete'},4000);return}
+      macUpdate({id:m.id,remove:true});
+    });
+    row.appendChild(del);l.appendChild(row);
+  });
+  drawMacForm();
+}
+function drawMacForm(){
+  var a=APPS[MAPP];
+  $('macApp').textContent='App: '+(a?appName(a.p):'none (press to choose)');
+  $('macMode').textContent='Method: '+(MMODE==='keys'?'Remote presses':'Tap spots');
+  $('macHelp').textContent=(MMODE==='keys'
+    ?'Use the remote as usual. Arrows, OK and Back are saved.'
+    :'A crosshair appears. Move it with the arrows and press OK to tap that spot.')
+    +' Hold Back for 1 second to save.'+(MSDK&&MSDK<33?' Remote presses need Android 13 or newer.':'');
+}
+function openMacros(){$('macros').classList.remove('hidden');drawMacros();macLoad();$('macClose').focus()}
+function closeMacros(){$('macros').classList.add('hidden');$('macBtn').focus()}
+$('macBtn').onclick=openMacros;
+$('macClose').onclick=closeMacros;
+$('macPermBtn').onclick=function(){
+  if(!AL||!AL.macroSettings){say('This works only inside the TV app',true);return}
+  AL.macroSettings().catch(function(e){say(errTxt(e),true)});
+};
+$('macApp').onclick=function(){
+  if(!APPS.length){say('Add apps on the home page first',true);return}
+  MAPP=(MAPP+1)%APPS.length;drawMacForm();
+};
+$('macMode').onclick=function(){
+  if(MMODE==='tap'&&MSDK<33){say('Remote presses need Android 13 or newer',true);return}
+  MMODE=MMODE==='tap'?'keys':'tap';drawMacForm();
+};
+$('macRec').onclick=function(){
+  if(!AL||!AL.macroRecord){say('This works only inside the TV app',true);return}
+  if(!MON){say('Turn on the permission first',true);return}
+  var a=APPS[MAPP];if(!a){say('Choose an app first',true);return}
+  var n=$('macName').value.trim()||(appName(a.p)+' action '+(MACS.length+1));
+  AL.macroRecord({package:a.p,name:n,mode:MMODE}).then(function(){$('macName').value=''}).catch(function(e){say(errTxt(e),true)});
+};
+document.addEventListener('visibilitychange',function(){if(!document.hidden)macLoad()});
+if(AP&&AP.addListener)AP.addListener('resume',function(){macLoad()});
+
 /* back */
 function goBack(){
+  if(!isHid('macros')){closeMacros();return}
   if(!isHid('picker')){closePicker();return}
   if(!isHid('settings')){closeSettings();return}
   if(GRAB>=0){var g=GRAB;GRAB=-1;render();focusTile(g);return}
@@ -255,7 +363,7 @@ function goBack(){
 }
 
 /* D-pad navigation */
-function scopeEl(){if(!isHid('picker'))return $('picker');if(!isHid('settings'))return $('settings');return $('home')}
+function scopeEl(){if(!isHid('macros'))return $('macros');if(!isHid('picker'))return $('picker');if(!isHid('settings'))return $('settings');return $('home')}
 function moveFocus(dir){
   var sc=scopeEl(),cur=document.activeElement;
   var list=[].slice.call(sc.querySelectorAll('button,input')).filter(function(x){return !x.disabled&&x.offsetParent!==null});
@@ -342,7 +450,8 @@ $('updAuto').checked=ld(K_AUTO,true);
 $('updVer').textContent='v'+APP_VER;
 applySize();tick();setInterval(tick,20000);
 render();
-loadInstalled(function(){render();if(APPS.length)focusTile(0);else $('addBtn').focus()});
+macLoad();
+loadInstalled(function(){render();macLoad();if(APPS.length)focusTile(0);else $('addBtn').focus()});
 </script>
 <script id="aiboxHead">(function HEAD_CLIENT(){
   if(window.__aiboxHead)return;window.__aiboxHead=1;
