@@ -40,6 +40,30 @@ jobs:
           cp native/AppLauncherPlugin.java native/StubPatcher.java native/MainActivity.java "$P/"
           cp native/AndroidManifest.xml "$D/AndroidManifest.xml"
           cp native/banner.xml "$D/res/drawable/banner.xml"
+          pip install pillow
+          rm -rf "$D/res/mipmap-anydpi-v26"
+          D="$D" python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw, ImageFont
+          D = os.environ['D']
+          ic = Image.open('icon.png').convert('RGBA')
+          for k, v in {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}.items():
+              d = D + '/res/mipmap-' + k
+              os.makedirs(d, exist_ok=True)
+              r = ic.resize((v, v), Image.LANCZOS)
+              r.save(d + '/ic_launcher.png')
+              r.save(d + '/ic_launcher_round.png')
+          bn = Image.new('RGB', (640, 360), (10, 15, 30))
+          bn.paste(ic.resize((200, 200), Image.LANCZOS), (50, 80), ic.resize((200, 200), Image.LANCZOS))
+          try:
+              f = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 46)
+          except Exception:
+              f = ImageFont.load_default()
+          ImageDraw.Draw(bn).text((275, 150), 'TV Shortcuts', fill=(255, 255, 255), font=f)
+          os.makedirs(D + '/res/drawable-nodpi', exist_ok=True)
+          bn.save(D + '/res/drawable-nodpi/banner.png')
+          os.remove(D + '/res/drawable/banner.xml')
+          PY
           printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<paths>' '  <cache-path name="cache" path="." />' '  <external-path name="ext" path="." />' '</paths>' > "$D/res/xml/file_paths.xml"
           echo "dependencies { implementation 'com.android.tools.build:apksig:8.2.1' }" >> android/app/build.gradle
           echo "configurations.all { resolutionStrategy.force 'androidx.work:work-runtime:2.9.1' }" >> android/app/build.gradle
