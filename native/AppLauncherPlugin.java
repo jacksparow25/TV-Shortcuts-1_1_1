@@ -241,32 +241,41 @@ public class AppLauncherPlugin extends Plugin {
         int w = 640, h = 360;
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        Paint bg = new Paint();
-        bg.setShader(new LinearGradient(0, 0, w, h, 0xFF0A0F1E, 0xFF22346B, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, bg);
         Drawable d = null;
         try {
             d = pm.getApplicationIcon(target);
         } catch (Throwable t) {
             d = null;
         }
-        int textX = 40;
-        int textW = w - 80;
         if (d != null) {
-            d.setBounds(40, 100, 200, 260);
-            d.draw(c);
-            textX = 230;
-            textW = w - 230 - 30;
+            int left = 0xFF0A0F1E, right = 0xFF22346B;
+            Bitmap ic = Bitmap.createBitmap(h, h, Bitmap.Config.ARGB_8888);
+            Canvas ci = new Canvas(ic);
+            d.setBounds(0, 0, h, h);
+            d.draw(ci);
+            int pl = ic.getPixel(4, h / 2);
+            int pr = ic.getPixel(h - 5, h / 2);
+            if (Color.alpha(pl) == 255) left = pl;
+            if (Color.alpha(pr) == 255) right = pr;
+            Paint bg = new Paint();
+            bg.setShader(new LinearGradient(0, 0, w, 0, left, right, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, bg);
+            c.drawBitmap(ic, (w - h) / 2f, 0, null);
+            ic.recycle();
+        } else {
+            Paint bg = new Paint();
+            bg.setShader(new LinearGradient(0, 0, w, h, 0xFF0A0F1E, 0xFF22346B, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, bg);
+            TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            tp.setColor(Color.WHITE);
+            tp.setTextSize(48f);
+            tp.setTypeface(Typeface.DEFAULT_BOLD);
+            StaticLayout sl = new StaticLayout(label, tp, w - 80, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
+            c.save();
+            c.translate(40, (h - sl.getHeight()) / 2f);
+            sl.draw(c);
+            c.restore();
         }
-        TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tp.setColor(Color.WHITE);
-        tp.setTextSize(48f);
-        tp.setTypeface(Typeface.DEFAULT_BOLD);
-        StaticLayout sl = new StaticLayout(label, tp, textW, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
-        c.save();
-        c.translate(textX, (h - sl.getHeight()) / 2f);
-        sl.draw(c);
-        c.restore();
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         b.compress(Bitmap.CompressFormat.PNG, 100, bo);
         b.recycle();
