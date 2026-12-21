@@ -37,7 +37,8 @@ jobs:
           D=android/app/src/main
           P=$D/java/com/tvshortcuts/launcher
           mkdir -p "$P" "$D/res/drawable" "$D/res/xml" "$D/assets"
-          cp native/AppLauncherPlugin.java native/StubPatcher.java native/MainActivity.java "$P/"
+          cp native/AppLauncherPlugin.java native/StubPatcher.java native/MainActivity.java native/MacroService.java "$P/"
+          cp native/macro_service.xml "$D/res/xml/macro_service.xml"
           cp native/AndroidManifest.xml "$D/AndroidManifest.xml"
           cp native/banner.xml "$D/res/drawable/banner.xml"
           pip install pillow
