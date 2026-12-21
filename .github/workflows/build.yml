@@ -43,6 +43,7 @@ jobs:
           printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<paths>' '  <cache-path name="cache" path="." />' '  <external-path name="ext" path="." />' '</paths>' > "$D/res/xml/file_paths.xml"
           echo "dependencies { implementation 'com.android.tools.build:apksig:8.2.1' }" >> android/app/build.gradle
           echo "configurations.all { resolutionStrategy.force 'androidx.work:work-runtime:2.9.1' }" >> android/app/build.gradle
+          sed -i 's/minSdkVersion = 22/minSdkVersion = 23/' android/variables.gradle
           sed -i "s/versionCode 1/versionCode ${{ steps.v.outputs.code }}/; s/versionName \"1.0\"/versionName \"${{ steps.v.outputs.ver }}\"/" android/app/build.gradle
           base64 -d stub/signing/stub.key.b64 > "$D/assets/stub.key"
           base64 -d stub/signing/stub.crt.b64 > "$D/assets/stub.crt"
