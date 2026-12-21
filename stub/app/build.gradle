@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+def sid = project.findProperty('stubId') ?: 'com.tvshortcuts.s.zzzzzzzzzzzzzzzzzzzzzz'
+def slabel = project.findProperty('stubLabel') ?: 'TVSLABELPLACEHOLDER_________________________________________'
+def starget = project.findProperty('stubTarget') ?: 'TVSTARGETPLACEHOLDER________________________________________________________________________________'
+
+android {
+    namespace 'com.tvshortcuts.stub'
+    compileSdk 34
+    defaultConfig {
+        applicationId sid
+        minSdk 21
+        targetSdk 29
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [stubLabel: slabel, stubTarget: starget]
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}

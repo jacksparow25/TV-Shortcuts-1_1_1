@@ -1,0 +1,19 @@
+{
+  "appId": "com.app.tvshortcuts111",
+  "appName": "TV-Shortcuts-1_1_1",
+  "webDir": "www",
+  "backgroundColor": "#0f1417",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0f1417",
+      "overlaysWebView": false
+    }
+  }
+}

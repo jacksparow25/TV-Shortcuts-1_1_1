@@ -1,0 +1,70 @@
+name: Build shortcut APKs
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stubs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.2.1
+      - name: Build one shortcut APK per line of apps.txt
+        run: |
+          pip install pillow
+          mkdir stubproj out
+          unzip -q stub-project.zip -d stubproj
+          cat > mkbanner.py <<'PYEOF'
+          import sys
+          from PIL import Image, ImageDraw, ImageFont
+          name, path = sys.argv[1], sys.argv[2]
+          im = Image.new("RGB", (640, 360), (10, 15, 30))
+          d = ImageDraw.Draw(im)
+          d.rounded_rectangle((40, 100, 200, 260), 24, fill=(255, 194, 71))
+          try:
+              f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 46)
+          except Exception:
+              f = ImageFont.load_default()
+          words, lines, cur = name.split(), [], ""
+          for w in words:
+              t = (cur + " " + w).strip()
+              if d.textlength(t, font=f) > 380 and cur:
+                  lines.append(cur); cur = w
+              else:
+                  cur = t
+          lines.append(cur)
+          y = 180 - 28 * len(lines)
+          for l in lines[:3]:
+              d.text((230, y), l, font=f, fill=(255, 255, 255)); y += 56
+          im.save(path)
+          PYEOF
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          while IFS='|' read -r NAME PKG; do
+            NAME=$(echo "$NAME" | xargs); PKG=$(echo "$PKG" | xargs)
+            if [ -z "$NAME" ] || [ -z "$PKG" ]; then continue; fi
+            case "$NAME" in \#*) continue;; esac
+            ID="com.tvshortcuts.s.a$(printf %s "$PKG" | md5sum | cut -c1-16)"
+            SAFE=$(echo "$NAME" | tr -cd 'A-Za-z0-9._-')
+            echo "== $NAME -> $PKG ($ID)"
+            python3 mkbanner.py "$NAME" stubproj/app/src/main/res/drawable-nodpi/banner.png
+            (cd stubproj && gradle assembleRelease --no-daemon -q -PstubId="$ID" -PstubLabel="$NAME" -PstubTarget="$PKG")
+            "$BT/zipalign" -p -f 4 stubproj/app/build/outputs/apk/release/app-release-unsigned.apk "aligned.apk"
+            "$BT/apksigner" sign --key stubproj/signing/stub.key --cert stubproj/signing/stub.crt --out "out/$SAFE.apk" aligned.apk
+            rm -f aligned.apk
+          done < apps.txt
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shortcut-apks
+          path: out/*.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: shortcuts
+          name: Shortcut APKs
+          files: out/*.apk

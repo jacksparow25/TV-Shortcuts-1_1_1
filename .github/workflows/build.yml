@@ -1,0 +1,84 @@
+name: Build APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.2.1
+      - name: Read version
+        id: v
+        run: |
+          VER=$(tr -d ' \r\n' < version.txt)
+          IFS=. read -r MA MI PA <<< "$VER"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "code=$((MA*10000+MI*100+PA))" >> "$GITHUB_OUTPUT"
+      - name: Create Android project
+        run: |
+          mkdir -p www
+          cp index.html www/
+          for f in app-config.js capacitor-bridge.js; do if [ -f "$f" ]; then cp "$f" www/; fi; done
+          npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/browser@6
+          echo '{"appId":"com.tvshortcuts.launcher","appName":"TV Shortcuts","webDir":"www","server":{"androidScheme":"https"}}' > capacitor.config.json
+          npx cap add android
+          D=android/app/src/main
+          P=$D/java/com/tvshortcuts/launcher
+          mkdir -p "$P" "$D/res/drawable" "$D/res/xml" "$D/assets"
+          cp native/AppLauncherPlugin.java native/StubPatcher.java native/MainActivity.java "$P/"
+          cp native/AndroidManifest.xml "$D/AndroidManifest.xml"
+          cp native/banner.xml "$D/res/drawable/banner.xml"
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<paths>' '  <cache-path name="cache" path="." />' '  <external-path name="ext" path="." />' '</paths>' > "$D/res/xml/file_paths.xml"
+          echo "dependencies { implementation 'com.android.tools.build:apksig:8.2.1' }" >> android/app/build.gradle
+          sed -i "s/versionCode 1/versionCode ${{ steps.v.outputs.code }}/; s/versionName \"1.0\"/versionName \"${{ steps.v.outputs.ver }}\"/" android/app/build.gradle
+          base64 -d stub/signing/stub.key.b64 > "$D/assets/stub.key"
+          base64 -d stub/signing/stub.crt.b64 > "$D/assets/stub.crt"
+      - name: Build shortcut template
+        working-directory: stub
+        run: |
+          pip install pillow
+          mkdir -p app/src/main/res/drawable-nodpi
+          python3 -c "from PIL import Image,ImageDraw;im=Image.new('RGB',(640,360),(10,15,30));ImageDraw.Draw(im).rounded_rectangle((40,100,200,260),24,fill=(255,194,71));im.save('app/src/main/res/drawable-nodpi/banner.png')"
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../android/app/src/main/assets/stub-template.apk
+      - name: Sync web files
+        run: npx cap sync android
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+      - name: Sign APK
+        env:
+          KS_PASS: a96d53e9d7880267ea7e5e1b
+          KS_ALIAS: tvshortcuts
+        run: |
+          test -f keystore.b64.txt || { echo "keystore.b64.txt is missing from the repo"; exit 1; }
+          tr -d ' \r\n' < keystore.b64.txt | base64 -d > ks.jks
+          keytool -list -keystore ks.jks -storepass "$KS_PASS" -alias "$KS_ALIAS" > /dev/null || { echo "Key file or password is wrong"; exit 1; }
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks ks.jks --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KS_PASS --out TV-Shortcuts.apk aligned.apk
+          "$BT/apksigner" verify TV-Shortcuts.apk
+          rm -f ks.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TV-Shortcuts-apk
+          path: TV-Shortcuts.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.ver }}
+          name: TV Shortcuts ${{ steps.v.outputs.ver }}
+          files: TV-Shortcuts.apk
